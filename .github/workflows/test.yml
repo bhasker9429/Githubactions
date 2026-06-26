@@ -3,7 +3,7 @@ name: Terraform Deploy
 on:
    push:
      branches: [ master ]
-  workflow_dispatch:   # ✅ Manual trigger only
+   workflow_dispatch:   # ✅ Manual trigger only
 
 jobs:
   terraform-plan:
