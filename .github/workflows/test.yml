@@ -1,17 +1,22 @@
-name: Terraform Deploy
+name: Terraform Pipeline
 
 on:
   push:
     branches: [ master ]
+
   workflow_dispatch:
     inputs:
       action:
-        description: "Choose action: apply or destroy"
+        description: "apply or destroy"
         required: true
         default: "apply"
 
+# -------------------------
+# 1. PLAN (always runs on push)
+# -------------------------
 jobs:
-  terraform-plan:
+  plan:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     env:
@@ -20,34 +25,25 @@ jobs:
       AWS_DEFAULT_REGION: us-east-1
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
         run: terraform init
 
-      - name: Terraform Validate
-        run: terraform validate
-
       - name: Terraform Plan
-        run: terraform plan -out=tfplan
+        run: terraform plan
 
-      - name: Upload Terraform Plan
-        uses: actions/upload-artifact@v4
-        with:
-          name: tfplan
-          path: tfplan
 
-  terraform-apply:
-    needs: terraform-plan
+# -------------------------
+# 2. APPLY (manual + approval)
+# -------------------------
+  apply:
+    if: github.event.inputs.action == 'apply'
     runs-on: ubuntu-latest
-    environment:
-      name: production
 
-    if: ${{ github.event.inputs.action == 'apply' }}
+    environment:
+      name: production   # approval happens here
 
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -55,30 +51,25 @@ jobs:
       AWS_DEFAULT_REGION: us-east-1
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: Download Plan
-        uses: actions/download-artifact@v4
-        with:
-          name: tfplan
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
         run: terraform init
 
       - name: Terraform Apply
-        run: terraform apply -auto-approve tfplan
+        run: terraform apply -auto-approve
 
-  terraform-destroy:
-    needs: terraform-plan
+
+# -------------------------
+# 3. DESTROY (manual + approval)
+# -------------------------
+  destroy:
+    if: github.event.inputs.action == 'destroy'
     runs-on: ubuntu-latest
-    environment:
-      name: production
 
-    if: ${{ github.event.inputs.action == 'destroy' }}
+    environment:
+      name: production   # approval required
 
     env:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -86,11 +77,8 @@ jobs:
       AWS_DEFAULT_REGION: us-east-1
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
         run: terraform init
